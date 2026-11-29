@@ -9,7 +9,7 @@ class Geoapify:
 		self.lang = lang
 		self.base_url = "https://api.geoapify.com"
 
-	def autocomplete(self, query: str):
+	def autocomplete(self, query: str, country_code: str | None = None):
 		params = {
 			"text": query,
 			"apiKey": self.api_key,
@@ -17,6 +17,9 @@ class Geoapify:
 			"format": "json",
 			"lang": self.lang,
 		}
+		if country_code:
+			params["filter"] = f"countrycode:{country_code.lower()}"
+
 		response = requests.get(f"{self.base_url}/v1/geocode/autocomplete", params=params)
 		response.raise_for_status()
 

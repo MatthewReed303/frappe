@@ -11,7 +11,7 @@ class Nomatim:
 		self.referer = referer
 		self.base_url = base_url
 
-	def autocomplete(self, query: str):
+	def autocomplete(self, query: str, country_code: str | None = None):
 		params = {
 			"q": query,
 			"format": "json",
@@ -20,6 +20,9 @@ class Nomatim:
 			"accept-language": self.lang,
 			"layer": "address",
 		}
+		if country_code:
+			params["countrycodes"] = country_code.lower()
+
 		response = requests.get(
 			f"{self.base_url}/search",
 			params=params,

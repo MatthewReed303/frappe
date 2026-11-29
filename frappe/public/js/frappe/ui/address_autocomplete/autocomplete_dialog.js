@@ -6,6 +6,8 @@ frappe.ui.AddressAutocompleteDialog = class AddressAutocompleteDialog {
 		this.link_doctype = opts?.link_doctype;
 		this.link_name = opts?.link_name;
 		this.after_insert = opts?.after_insert;
+		this.session_token = frappe.utils.get_random(20);
+		this.address = {};
 		this.dialog = this._get_dialog();
 	}
 
@@ -19,12 +21,15 @@ frappe.ui.AddressAutocompleteDialog = class AddressAutocompleteDialog {
 					fieldtype: "Autocomplete",
 					label: __("Search"),
 					reqd: 1,
-					get_query:
-						"frappe.integrations.doctype.geolocation_settings.geolocation_settings.autocomplete",
-					onchange: () => {
+					get_query: () => ({
+						query: "frappe.integrations.doctype.geolocation_settings.geolocation_settings.autocomplete",
+						params: { session_token: this.session_token },
+					}),
+					onchange: async () => {
+						this.address = await this.get_selected_address();
 						// Disable "Create Address" button if mandatory fields are missing
 						frappe.model.with_doctype("Address", () => {
-							const address = this.parse_selected_value();
+							const address = this.address;
 							const mandatory_fields = frappe
 								.get_meta("Address")
 								.fields.filter(
@@ -74,9 +79,24 @@ frappe.ui.AddressAutocompleteDialog = class AddressAutocompleteDialog {
 		return dialog;
 	}
 
+	async get_selected_address() {
+		const value = this.dialog.get_value("search");
+		if (!value) return {};
+
+		const selected = JSON.parse(value);
+		if (!selected.place_id) return selected;
+
+		// Providers like Google Places return only a place ID with each result
+		const address = await frappe.xcall(
+			"frappe.integrations.doctype.geolocation_settings.geolocation_settings.get_address",
+			{ place_id: selected.place_id, session_token: this.session_token }
+		);
+		this.session_token = frappe.utils.get_random(20);
+		return address;
+	}
+
 	parse_selected_value() {
-		const data = this.dialog.get_values();
-		return JSON.parse(data.search);
+		return { ...this.address };
 	}
 
 	show() {

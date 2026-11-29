@@ -1,16 +1,23 @@
 # Copyright (c) 2024, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+import hashlib
+
 import requests
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_url
+from frappe.utils import get_url, nowdate
 
 from .providers.geoapify import Geoapify
+from .providers.google_places import GooglePlaces
 from .providers.here import Here
 from .providers.nomatim import Nomatim
+from .providers.photon import Photon
+
+CACHE_SECONDS = 24 * 60 * 60
+MIN_LENGTH = 3
 
 
 class GeolocationSettings(Document):
@@ -26,8 +33,9 @@ class GeolocationSettings(Document):
 
 		api_key: DF.Password | None
 		base_url: DF.Data | None
+		daily_limit: DF.Int
 		enable_address_autocompletion: DF.Check
-		provider: DF.Literal["Geoapify", "Nomatim", "HERE"]
+		provider: DF.Literal["Geoapify", "Nomatim", "HERE", "Photon", "Google Places"]
 	# end: auto-generated types
 
 	def validate(self):
@@ -35,7 +43,7 @@ class GeolocationSettings(Document):
 			return
 
 		required = ["provider"]
-		if self.provider in ("Geoapify", "HERE"):
+		if self.provider in ("Geoapify", "HERE", "Google Places"):
 			required.append("api_key")
 		elif self.provider == "Nomatim":
 			required.append("base_url")
@@ -47,31 +55,92 @@ class GeolocationSettings(Document):
 					frappe.MandatoryError,
 				)
 
+	def get_provider(self, session_token: str | None = None):
+		if self.provider == "Geoapify":
+			return Geoapify(self.get_password("api_key"), frappe.local.lang)
+		if self.provider == "Nomatim":
+			return Nomatim(base_url=self.base_url, referer=get_url(), lang=frappe.local.lang)
+		if self.provider == "HERE":
+			return Here(self.get_password("api_key"), frappe.local.lang)
+		if self.provider == "Photon":
+			return Photon(base_url=self.base_url, referer=get_url(), lang=frappe.local.lang)
+		if self.provider == "Google Places":
+			return GooglePlaces(self.get_password("api_key"), frappe.local.lang, session_token)
+
+		frappe.throw(_("This geolocation provider is not supported yet."))
+
+	def cache_key(self, *parts) -> str:
+		key = "|".join(str(part) for part in (self.provider, self.base_url, frappe.local.lang, *parts))
+		return "geolocation_settings:" + hashlib.sha1(key.encode()).hexdigest()
+
+	def within_daily_limit(self) -> bool:
+		"""Count a request to the provider. False once the day's `daily_limit` is used up."""
+		if not self.daily_limit:
+			return True
+
+		key = frappe.cache.make_key(f"geolocation_settings:requests:{nowdate()}")
+		count = frappe.cache.incrby(key, 1)
+		if count == 1:
+			frappe.cache.expire(key, 2 * CACHE_SECONDS)
+		return count <= self.daily_limit
+
 
 @frappe.whitelist()
-def autocomplete(txt: str) -> list[dict]:
-	if not txt:
+def autocomplete(txt: str, country: str | None = None, session_token: str | None = None) -> list[dict]:
+	"""Addresses matching `txt`, in `country` (a Country) when given.
+
+	Each result has a `label`, a `description` and a `value`: a JSON address, or a JSON `place_id` to
+	pass to `get_address`."""
+	txt = (txt or "").strip()
+	if len(txt) < MIN_LENGTH:
 		return []
 
 	settings = frappe.get_single("Geolocation Settings")
 	if not settings.enable_address_autocompletion:
 		return []
 
-	if settings.provider == "Geoapify":
-		provider = Geoapify(settings.get_password("api_key"), frappe.local.lang)
-	elif settings.provider == "Nomatim":
-		provider = Nomatim(
-			base_url=settings.base_url,
-			referer=get_url(),
-			lang=frappe.local.lang,
-		)
-	elif settings.provider == "HERE":
-		provider = Here(settings.get_password("api_key"), frappe.local.lang)
-	else:
-		frappe.throw(_("This geolocation provider is not supported yet."))
+	country_code = frappe.db.get_value("Country", country, "code") if country else None
+	key = settings.cache_key("autocomplete", txt.lower(), country_code)
+	results = frappe.cache.get_value(key)
+	if results is not None:
+		return results
 
+	if not settings.within_daily_limit():
+		return []
+
+	provider = settings.get_provider(session_token)
+	results = call_provider(lambda: list(provider.autocomplete(txt, country_code)))
+	frappe.cache.set_value(key, results, expires_in_sec=CACHE_SECONDS)
+	return results
+
+
+@frappe.whitelist()
+def get_address(place_id: str, session_token: str | None = None) -> dict:
+	"""The address of a result whose `value` is a `place_id`."""
+	settings = frappe.get_single("Geolocation Settings")
+	if not settings.enable_address_autocompletion:
+		frappe.throw(_("Address autocompletion is disabled in Geolocation Settings."))
+
+	provider = settings.get_provider(session_token)
+	if not hasattr(provider, "get_address"):
+		frappe.throw(_("The results of {0} already contain their address.").format(settings.provider))
+
+	key = settings.cache_key("address", place_id)
+	address = frappe.cache.get_value(key)
+	if address is not None:
+		return address
+
+	if not settings.within_daily_limit():
+		frappe.throw(_("The daily limit of address lookups is reached. Please enter the address manually."))
+
+	address = call_provider(lambda: provider.get_address(place_id))
+	frappe.cache.set_value(key, address, expires_in_sec=CACHE_SECONDS)
+	return address
+
+
+def call_provider(request):
 	try:
-		return list(provider.autocomplete(txt))
+		return request()
 	except requests.RequestException as e:
 		# the exception text carries the provider URL, which includes the API key
 		status = getattr(e.response, "status_code", None)

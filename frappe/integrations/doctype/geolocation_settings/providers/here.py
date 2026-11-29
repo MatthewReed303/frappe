@@ -12,13 +12,16 @@ class Here:
 		self.api_key = api_key
 		self.base_url = "https://autocomplete.search.hereapi.com/v1"
 
-	def autocomplete(self, query: str):
+	def autocomplete(self, query: str, country_code: str | None = None):
 		params = {
 			"q": query,
 			"apiKey": self.api_key,
 			"limit": 5,
 			"lang": self.lang,
 		}
+		if country_code and (country := pycountry.countries.get(alpha_2=country_code.upper())):
+			params["in"] = f"countryCode:{country.alpha_3}"
+
 		response = requests.get(
 			f"{self.base_url}/autocomplete",
 			params=params,
