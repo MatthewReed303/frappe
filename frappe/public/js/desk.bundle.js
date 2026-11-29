@@ -138,4 +138,5 @@ import "./frappe/ui/driver.js";
 import "./frappe/scanner";
 
 import "./frappe/ui/address_autocomplete/autocomplete_dialog.js";
+import "./frappe/ui/address_autocomplete/address_line_autocomplete.js";
 import "./frappe/ui/desktop_icon.html";
