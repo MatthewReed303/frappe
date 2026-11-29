@@ -3,6 +3,10 @@
 
 frappe.ui.form.on("Address", {
 	refresh: function (frm) {
+		if (frappe.boot.enable_address_autocompletion && !frm.address_line_autocomplete) {
+			frm.address_line_autocomplete = new frappe.ui.AddressLineAutocomplete(frm);
+		}
+
 		if (frm.doc.__islocal) {
 			const last_doc = frappe.contacts.get_last_doc(frm);
 			if (

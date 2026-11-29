@@ -8,7 +8,8 @@
   "enable_address_autocompletion",
   "provider",
   "base_url",
-  "api_key"
+  "api_key",
+  "daily_limit"
  ],
  "fields": [
   {
@@ -16,10 +17,10 @@
    "fieldtype": "Select",
    "label": "Provider",
    "mandatory_depends_on": "enable_address_autocompletion",
-   "options": "Geoapify\nNomatim\nHERE"
+   "options": "Geoapify\nNomatim\nHERE\nPhoton\nGoogle Places"
   },
   {
-   "depends_on": "eval: [\"Geoapify\", \"HERE\"].includes(doc.provider)",
+   "depends_on": "eval: [\"Geoapify\", \"HERE\", \"Google Places\"].includes(doc.provider)",
    "fieldname": "api_key",
    "fieldtype": "Password",
    "label": "API Key",
@@ -32,17 +33,26 @@
    "label": "Enable Address Autocompletion"
   },
   {
-   "depends_on": "eval: doc.provider === \"Nomatim\"",
+   "depends_on": "eval: [\"Nomatim\", \"Photon\"].includes(doc.provider)",
+   "description": "For Photon, leave empty to use the public server at https://photon.komoot.io.",
    "fieldname": "base_url",
    "fieldtype": "Data",
    "label": "Base URL",
    "mandatory_depends_on": "eval: doc.provider === \"Nomatim\" && doc.enable_address_autocompletion",
    "options": "URL"
+  },
+  {
+   "default": "0",
+   "description": "The most requests sent to the provider in a day. Results already looked up are reused for a day and are not counted. 0 means no limit.",
+   "fieldname": "daily_limit",
+   "fieldtype": "Int",
+   "label": "Daily Request Limit",
+   "non_negative": 1
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2024-06-22 09:18:34.306542",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Geolocation Settings",
