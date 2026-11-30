@@ -26,6 +26,7 @@ frappe.ui.AddressAutocompleteDialog = class AddressAutocompleteDialog {
 						params: { session_token: this.session_token },
 					}),
 					onchange: async () => {
+						this.address = {};
 						this.address = await this.get_selected_address();
 						// Disable "Create Address" button if mandatory fields are missing
 						frappe.model.with_doctype("Address", () => {

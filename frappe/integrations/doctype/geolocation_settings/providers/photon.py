@@ -6,6 +6,7 @@ import frappe
 
 PUBLIC_SERVER = "https://photon.komoot.io"
 LANGUAGES = ("de", "en", "fr")
+TIMEOUT = 4  # seconds: a slow provider holds a web worker for each keystroke
 
 
 class Photon:
@@ -25,7 +26,7 @@ class Photon:
 			f"{self.base_url}/api/",
 			params=params,
 			headers={"Referer": self.referer, "User-Agent": f"Frappe ({self.referer})"},
-			timeout=10,
+			timeout=TIMEOUT,
 		)
 		response.raise_for_status()
 

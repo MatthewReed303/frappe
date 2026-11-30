@@ -3,7 +3,11 @@
 
 frappe.ui.form.on("Address", {
 	refresh: function (frm) {
-		if (frappe.boot.enable_address_autocompletion && !frm.address_line_autocomplete) {
+		if (
+			frappe.boot.enable_address_autocompletion &&
+			!frm.address_line_autocomplete &&
+			frm.fields_dict.address_line1?.$input
+		) {
 			frm.address_line_autocomplete = new frappe.ui.AddressLineAutocomplete(frm);
 		}
 

@@ -145,6 +145,13 @@ class TestGeolocationSettings(IntegrationTestCase):
 	def test_api_key_is_required(self):
 		self.settings.provider = "Google Places"
 		self.settings.api_key = ""
+		self.settings.daily_limit = 100
+		self.assertRaises(frappe.MandatoryError, self.settings.save)
+
+	def test_google_needs_a_daily_limit(self):
+		self.settings.provider = "Google Places"
+		self.settings.api_key = "test-key"
+		self.settings.daily_limit = 0
 		self.assertRaises(frappe.MandatoryError, self.settings.save)
 
 	def test_disabled(self):
@@ -158,7 +165,7 @@ class TestGeolocationSettings(IntegrationTestCase):
 	def test_google_places(self, post, get):
 		post.return_value = response(GOOGLE_AUTOCOMPLETE_RESPONSE)
 		get.return_value = response(GOOGLE_PLACE_RESPONSE)
-		self.configure(provider="Google Places", api_key="test-key")
+		self.configure(provider="Google Places", api_key="test-key", daily_limit=100)
 		country = frappe.db.get_value("Country", {"code": "nz"})
 
 		results = autocomplete("12 Queen", country=country, session_token="session-1")
@@ -185,6 +192,11 @@ class TestGeolocationSettings(IntegrationTestCase):
 			},
 		)
 		self.assertEqual(get.call_args.kwargs["params"]["sessionToken"], "session-1")
+
+		# Google's terms allow keeping only place IDs: each lookup asks Google again
+		autocomplete("12 Queen", country=country, session_token="session-1")
+		get_address("place-1", session_token="session-1")
+		self.assertEqual((post.call_count, get.call_count), (2, 2))
 
 	@patch("frappe.integrations.doctype.geolocation_settings.providers.photon.requests.get")
 	def test_get_address_needs_place_ids(self, get):

@@ -47,6 +47,9 @@ class GeolocationSettings(Document):
 			required.append("api_key")
 		elif self.provider == "Nomatim":
 			required.append("base_url")
+		if self.provider == "Google Places":
+			# every Google request is billed
+			required.append("daily_limit")
 
 		for fieldname in required:
 			if not self.get(fieldname):
@@ -68,6 +71,10 @@ class GeolocationSettings(Document):
 			return GooglePlaces(self.get_password("api_key"), frappe.local.lang, session_token)
 
 		frappe.throw(_("This geolocation provider is not supported yet."))
+
+	def may_cache(self) -> bool:
+		"""Google's terms allow keeping only place IDs, so its results aren't cached."""
+		return self.provider != "Google Places"
 
 	def cache_key(self, *parts) -> str:
 		key = "|".join(str(part) for part in (self.provider, self.base_url, frappe.local.lang, *parts))
@@ -91,7 +98,7 @@ def autocomplete(txt: str, country: str | None = None, session_token: str | None
 
 	Each result has a `label`, a `description` and a `value`: a JSON address, or a JSON `place_id` to
 	pass to `get_address`."""
-	txt = (txt or "").strip()
+	txt = (txt or "").strip()[:200]
 	if len(txt) < MIN_LENGTH:
 		return []
 
@@ -101,7 +108,7 @@ def autocomplete(txt: str, country: str | None = None, session_token: str | None
 
 	country_code = frappe.db.get_value("Country", country, "code") if country else None
 	key = settings.cache_key("autocomplete", txt.lower(), country_code)
-	results = frappe.cache.get_value(key)
+	results = frappe.cache.get_value(key) if settings.may_cache() else None
 	if results is not None:
 		return results
 
@@ -110,7 +117,8 @@ def autocomplete(txt: str, country: str | None = None, session_token: str | None
 
 	provider = settings.get_provider(session_token)
 	results = call_provider(lambda: list(provider.autocomplete(txt, country_code)))
-	frappe.cache.set_value(key, results, expires_in_sec=CACHE_SECONDS)
+	if settings.may_cache():
+		frappe.cache.set_value(key, results, expires_in_sec=CACHE_SECONDS)
 	return results
 
 
@@ -126,7 +134,7 @@ def get_address(place_id: str, session_token: str | None = None) -> dict:
 		frappe.throw(_("The results of {0} already contain their address.").format(settings.provider))
 
 	key = settings.cache_key("address", place_id)
-	address = frappe.cache.get_value(key)
+	address = frappe.cache.get_value(key) if settings.may_cache() else None
 	if address is not None:
 		return address
 
@@ -134,13 +142,18 @@ def get_address(place_id: str, session_token: str | None = None) -> dict:
 		frappe.throw(_("The daily limit of address lookups is reached. Please enter the address manually."))
 
 	address = call_provider(lambda: provider.get_address(place_id))
-	frappe.cache.set_value(key, address, expires_in_sec=CACHE_SECONDS)
+	if settings.may_cache():
+		frappe.cache.set_value(key, address, expires_in_sec=CACHE_SECONDS)
 	return address
 
 
 def call_provider(request):
 	try:
 		return request()
+	except (KeyError, TypeError, ValueError):
+		# a reply the provider changed the shape of
+		frappe.log_error(title="Address autocomplete failed")
+		raise frappe.ValidationError(_("Address autocomplete failed")) from None
 	except requests.RequestException as e:
 		# the exception text carries the provider URL, which includes the API key
 		status = getattr(e.response, "status_code", None)
