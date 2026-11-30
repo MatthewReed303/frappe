@@ -79,7 +79,8 @@ frappe.ui.AddressLineAutocomplete = class AddressLineAutocomplete {
 			"pincode",
 			"country",
 		]) {
-			if (address[fieldname]) values[fieldname] = address[fieldname];
+			// a field the new address doesn't have is cleared, not left from an earlier pick
+			if (address[fieldname] || fieldname !== "country") values[fieldname] = address[fieldname] || "";
 		}
 		await this.frm.set_value(values);
 	}

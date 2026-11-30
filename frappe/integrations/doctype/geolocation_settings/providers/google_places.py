@@ -5,6 +5,7 @@ import requests
 import frappe
 
 ADDRESS_TYPES = ["street_address", "premise", "subpremise", "route"]
+TIMEOUT = 4  # seconds: a slow provider holds a web worker for each keystroke
 
 
 class GooglePlaces:
@@ -31,7 +32,7 @@ class GooglePlaces:
 			f"{self.base_url}/places:autocomplete",
 			json=body,
 			headers={"X-Goog-Api-Key": self.api_key},
-			timeout=10,
+			timeout=TIMEOUT,
 		)
 		response.raise_for_status()
 
@@ -58,7 +59,7 @@ class GooglePlaces:
 			f"{self.base_url}/places/{requests.utils.quote(place_id, safe='')}",
 			params=params,
 			headers={"X-Goog-Api-Key": self.api_key, "X-Goog-FieldMask": "addressComponents"},
-			timeout=10,
+			timeout=TIMEOUT,
 		)
 		response.raise_for_status()
 		components = response.json().get("addressComponents") or []
