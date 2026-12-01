@@ -19,10 +19,14 @@ class GooglePlaces:
 		self.session_token = session_token
 		self.base_url = "https://places.googleapis.com/v1"
 
-	def autocomplete(self, query: str, country_code: str | None = None):
+	def autocomplete(
+		self, query: str, country_code: str | None = None, prefer_country_code: str | None = None
+	):
 		body = {"input": query, "includedPrimaryTypes": ADDRESS_TYPES}
 		if country_code:
 			body["includedRegionCodes"] = [country_code.lower()]
+		elif prefer_country_code:
+			body["regionCode"] = prefer_country_code.lower()
 		if self.lang:
 			body["languageCode"] = self.lang
 		if self.session_token:

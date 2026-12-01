@@ -11,7 +11,9 @@ class Nomatim:
 		self.referer = referer
 		self.base_url = base_url
 
-	def autocomplete(self, query: str, country_code: str | None = None):
+	def autocomplete(
+		self, query: str, country_code: str | None = None, prefer_country_code: str | None = None
+	):
 		params = {
 			"q": query,
 			"format": "json",

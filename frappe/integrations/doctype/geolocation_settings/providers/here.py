@@ -12,7 +12,9 @@ class Here:
 		self.api_key = api_key
 		self.base_url = "https://autocomplete.search.hereapi.com/v1"
 
-	def autocomplete(self, query: str, country_code: str | None = None):
+	def autocomplete(
+		self, query: str, country_code: str | None = None, prefer_country_code: str | None = None
+	):
 		params = {
 			"q": query,
 			"apiKey": self.api_key,

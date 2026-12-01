@@ -93,8 +93,11 @@ class GeolocationSettings(Document):
 
 
 @frappe.whitelist()
-def autocomplete(txt: str, country: str | None = None, session_token: str | None = None) -> list[dict]:
-	"""Addresses matching `txt`, in `country` (a Country) when given.
+def autocomplete(
+	txt: str, country: str | None = None, session_token: str | None = None, prefer_country: str | None = None
+) -> list[dict]:
+	"""Addresses matching `txt`, in `country` (a Country) when given. Without `country`, providers that
+	support it rank addresses in `prefer_country` first.
 
 	Each result has a `label`, a `description` and a `value`: a JSON address, or a JSON `place_id` to
 	pass to `get_address`."""
@@ -107,7 +110,10 @@ def autocomplete(txt: str, country: str | None = None, session_token: str | None
 		return []
 
 	country_code = frappe.db.get_value("Country", country, "code") if country else None
-	key = settings.cache_key("autocomplete", txt.lower(), country_code)
+	prefer_code = None
+	if prefer_country and not country_code:
+		prefer_code = frappe.db.get_value("Country", prefer_country, "code")
+	key = settings.cache_key("autocomplete", txt.lower(), country_code, prefer_code)
 	results = frappe.cache.get_value(key) if settings.may_cache() else None
 	if results is not None:
 		return results
@@ -116,7 +122,7 @@ def autocomplete(txt: str, country: str | None = None, session_token: str | None
 		return []
 
 	provider = settings.get_provider(session_token)
-	results = call_provider(lambda: list(provider.autocomplete(txt, country_code)))
+	results = call_provider(lambda: list(provider.autocomplete(txt, country_code, prefer_code)))
 	if settings.may_cache():
 		frappe.cache.set_value(key, results, expires_in_sec=CACHE_SECONDS)
 	return results

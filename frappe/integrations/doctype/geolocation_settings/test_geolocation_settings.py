@@ -198,6 +198,24 @@ class TestGeolocationSettings(IntegrationTestCase):
 		get_address("place-1", session_token="session-1")
 		self.assertEqual((post.call_count, get.call_count), (2, 2))
 
+	@patch("frappe.integrations.doctype.geolocation_settings.providers.google_places.requests.post")
+	def test_google_places_prefers_a_country(self, post):
+		post.return_value = response(GOOGLE_AUTOCOMPLETE_RESPONSE)
+		self.configure(provider="Google Places", api_key="test-key", daily_limit=100)
+		country = frappe.db.get_value("Country", {"code": "nz"})
+
+		autocomplete("12 Queen", prefer_country=country)
+
+		body = post.call_args.kwargs["json"]
+		self.assertEqual(body["regionCode"], "nz")
+		self.assertNotIn("includedRegionCodes", body)
+
+		autocomplete("12 Queen", country=country, prefer_country=country)
+
+		body = post.call_args.kwargs["json"]
+		self.assertEqual(body["includedRegionCodes"], ["nz"])
+		self.assertNotIn("regionCode", body)
+
 	@patch("frappe.integrations.doctype.geolocation_settings.providers.photon.requests.get")
 	def test_get_address_needs_place_ids(self, get):
 		self.assertRaises(frappe.ValidationError, get_address, "place-1")

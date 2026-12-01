@@ -15,7 +15,9 @@ class Photon:
 		self.referer = referer
 		self.lang = lang if lang in LANGUAGES else None
 
-	def autocomplete(self, query: str, country_code: str | None = None):
+	def autocomplete(
+		self, query: str, country_code: str | None = None, prefer_country_code: str | None = None
+	):
 		params = [("q", query), ("limit", 10), ("layer", "house"), ("layer", "street")]
 		if self.lang:
 			params.append(("lang", self.lang))
